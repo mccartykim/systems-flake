@@ -22,6 +22,11 @@
 #   tv-bed-kimberly  LED + button
 #   tv-bed-lily      LED + button
 #
+# Entity ids derive from each node's ESPHome *friendly_name*, not from its
+# `esphome.name`. Friendly "TV Bedroom Kimberly" gives the entity prefix
+# tv_bedroom_kimberly while the mDNS name is tv-bed-kimberly. Every rule
+# below uses the ENTITY prefix; changing a friendly_name renames entities.
+#
 # The living-room button cannot know who pressed it. It therefore yields
 # from whoever currently owns the room, which means either person could
 # yield the other's day from the living room. That is accepted on trust
@@ -237,11 +242,11 @@ in {
             helper = "tv_brightness_living_room";
           }
           {
-            entity = "light.tv_bed_kimberly_led";
+            entity = "light.tv_bedroom_kimberly_led";
             helper = "tv_brightness_kimberly";
           }
           {
-            entity = "light.tv_bed_lily_led";
+            entity = "light.tv_bedroom_lily_led";
             helper = "tv_brightness_lily";
           }
         ];
@@ -285,8 +290,8 @@ in {
               other = "{{ 'lily' if owner == 'kimberly' else 'kimberly' }}";
               this_led = "{{
                 {'core': 'light.tv_living_room_led',
-                 'kimberly': 'light.tv_bed_kimberly_led',
-                 'lily': 'light.tv_bed_lily_led'}[source]
+                 'kimberly': 'light.tv_bedroom_kimberly_led',
+                 'lily': 'light.tv_bedroom_lily_led'}[source]
               }}";
             };
           }
@@ -388,8 +393,8 @@ in {
             platform = "state";
             entity_id = [
               "light.tv_living_room_led"
-              "light.tv_bed_kimberly_led"
-              "light.tv_bed_lily_led"
+              "light.tv_bedroom_kimberly_led"
+              "light.tv_bedroom_lily_led"
             ];
             from = "unavailable";
           }
@@ -435,7 +440,7 @@ in {
         trigger = [
           {
             platform = "state";
-            entity_id = "binary_sensor.tv_bed_kimberly_button";
+            entity_id = "binary_sensor.tv_bedroom_kimberly_button";
             to = "on";
           }
         ];
@@ -452,7 +457,7 @@ in {
         trigger = [
           {
             platform = "state";
-            entity_id = "binary_sensor.tv_bed_lily_button";
+            entity_id = "binary_sensor.tv_bedroom_lily_button";
             to = "on";
           }
         ];
