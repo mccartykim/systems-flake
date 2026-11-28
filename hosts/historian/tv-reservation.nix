@@ -3,9 +3,13 @@
 # Two people share the living room. Ownership is a function of the weekday,
 # and the current owner can hand the rest of the day to the other person.
 #
-#   Rota:  editable in Home Assistant (one dropdown per weekday)
-#   Yield: owner presses their bedroom button OR the living-room button.
-#          The room flips to the other person until midnight.
+#   Rota:  editable in Home Assistant (one dropdown per weekday). The
+#          calendar assigns the day at midnight; nothing has to be claimed.
+#   Yield: the owner presses their bedroom button OR the living-room
+#          button to GIVE UP the day. The room then belongs to nobody and
+#          every LED goes dark. That lasts until the next midnight, when
+#          the calendar assigns a fresh day. A button can surrender a
+#          right; it cannot take one.
 #
 # STORED STATE IS TINY. The rota and the two colours are user-editable
 # helpers so they can be changed from the HA UI with no rebuild. Only the
@@ -27,10 +31,10 @@
 # tv_bedroom_kimberly while the mDNS name is tv-bed-kimberly. Every rule
 # below uses the ENTITY prefix; changing a friendly_name renames entities.
 #
-# The living-room button cannot know who pressed it. It therefore yields
-# from whoever currently owns the room, which means either person could
-# yield the other's day from the living room. That is accepted on trust
-# between two people; it is noted here so it is not mistaken for a bug.
+# The living-room button cannot know who pressed it. It therefore gives up
+# whoever currently owns the day, which means either person could release
+# the other's day from the living room. That is accepted on trust between
+# two people; it is noted here so it is not mistaken for a bug.
 {
   lib,
   ...
@@ -79,7 +83,9 @@ in {
       // {
         tv_yield_to = {
           name = "TV: Yield To";
-          options = ["none" "kimberly" "lily"];
+          # none   = no override, follow the rota
+          # nobody = the rota owner gave up the day; the room is free
+          options = ["none" "kimberly" "lily" "nobody"];
           icon = "mdi:swap-horizontal";
         };
       };
@@ -183,7 +189,7 @@ in {
               {% set y = states('input_select.tv_yield_to') %}
               {% set d = states('input_datetime.tv_yield_date') %}
               {% set rota = states('sensor.tv_rota_owner') %}
-              {{ 'true' if y in ['kimberly', 'lily'] and d == (now().date() | string) and y != rota else 'false' }}
+              {{ 'true' if y in ['kimberly', 'lily', 'nobody'] and d == (now().date() | string) and y != rota else 'false' }}
             '';
           }
           {
@@ -205,10 +211,10 @@ in {
             state = ''
               {% set owner = states('sensor.tv_owner') %}
               {% set raw = states('input_text.tv_colour_kimberly') if owner == 'kimberly'
-                           else states('input_text.tv_colour_lily') %}
+                           else (states('input_text.tv_colour_lily') if owner == 'lily' else '000000') %}
               {% set hx = raw | replace("#", "") | trim | upper %}
               {% set ok = hx | length == 6 and (hx | regex_findall('^[0-9A-F]{6}$') | length) == 1 %}
-              {{ hx if ok else ('28C850' if owner == 'kimberly' else '9670DC') }}
+              {{ hx if ok else ('28C850' if owner == 'kimberly' else ('9670DC' if owner == 'lily' else '000000')) }}
             '';
           }
         ];
@@ -254,22 +260,45 @@ in {
       };
 
       # Resolve the owner's colour, then paint.
+      # Free room = all LEDs off. That is the whole point of the null
+      # state: "off" says nobody holds the day, which no colour can say.
       tv_push = {
-        alias = "TV: paint the owner's colour";
+        alias = "TV: paint the owner's colour, or go dark when free";
         mode = "restart";
         sequence = [
           {
             variables = {
               hx = "{{ states('sensor.tv_colour') }}";
+              owner = "{{ states('sensor.tv_owner') }}";
             };
           }
           {
-            action = "script.tv_paint";
-            data = {
-              r = "{{ hx[0:2] | int(0, 16) }}";
-              g = "{{ hx[2:4] | int(0, 16) }}";
-              b = "{{ hx[4:6] | int(0, 16) }}";
-            };
+            "if" = [
+              {
+                condition = "template";
+                value_template = "{{ owner == 'nobody' }}";
+              }
+            ];
+            "then" = [
+              {
+                action = "light.turn_off";
+                target.entity_id = [
+                  "light.tv_living_room_led"
+                  "light.tv_bedroom_kimberly_led"
+                  "light.tv_bedroom_lily_led"
+                ];
+              }
+            ];
+            "else" = [
+              {
+                action = "script.tv_paint";
+                data = {
+                  r = "{{ hx[0:2] | int(0, 16) }}";
+                  g = "{{ hx[2:4] | int(0, 16) }}";
+                  b = "{{ hx[4:6] | int(0, 16) }}";
+                };
+              }
+            ];
           }
         ];
       };
@@ -285,10 +314,9 @@ in {
         };
         sequence = [
           # `owner` gets its own step on purpose. Nix emits attribute sets
-          # in alphabetical order, so `allowed` and `other` would be written
-          # BEFORE `owner`; Home Assistant renders variables in order, so
-          # both would read an undefined `owner`, making every bedroom press
-          # denied and every yield target kimberly.
+          # in alphabetical order and HA renders variables in order, so any
+          # variable that reads `owner` must come after it. Merging these
+          # steps once silently denied every press.
           {
             variables = {
               owner = "{{ states('sensor.tv_owner') }}";
@@ -296,8 +324,13 @@ in {
           }
           {
             variables = {
-              allowed = "{{ source == 'core' or source == owner }}";
-              other = "{{ 'lily' if owner == 'kimberly' else 'kimberly' }}";
+              # release = giving up the day (lights go dark)
+              # denied  = not yours to touch, or nothing left to give up
+              #
+              # There is deliberately no "claim": ownership is assigned by
+              # the calendar when the day rolls over, and a button can only
+              # surrender a right, never take one.
+              move = "{% set mine = source != 'core' %}{{ 'release' if ((source == 'core' and owner in ['kimberly', 'lily']) or (mine and owner == source)) else 'denied' }}";
               this_led = "{{
                 {'core': 'light.tv_living_room_led',
                  'kimberly': 'light.tv_bedroom_kimberly_led',
@@ -306,20 +339,25 @@ in {
             };
           }
           {
+            variables = {
+              destination = "{{ 'nobody' if move == 'release' else source }}";
+            };
+          }
+          {
             "if" = [
               {
                 condition = "template";
-                value_template = "{{ allowed }}";
+                value_template = "{{ move != 'denied' }}";
               }
             ];
             "then" = [
-              # Set the target first, then the date. While the date is still
+              # Set the target before the date: while the date is still
               # yesterday the override does not apply, so this order cannot
-              # produce a transient flip to the previous target.
+              # flash the previous target.
               {
                 action = "input_select.select_option";
                 target.entity_id = "input_select.tv_yield_to";
-                data.option = "{{ other }}";
+                data.option = "{{ destination }}";
               }
               {
                 action = "input_datetime.set_datetime";
