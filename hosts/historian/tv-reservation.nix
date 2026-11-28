@@ -182,7 +182,8 @@ in {
             state = ''
               {% set y = states('input_select.tv_yield_to') %}
               {% set d = states('input_datetime.tv_yield_date') %}
-              {{ 'true' if y in ['kimberly', 'lily'] and d == (now().date() | string) else 'false' }}
+              {% set rota = states('sensor.tv_rota_owner') %}
+              {{ 'true' if y in ['kimberly', 'lily'] and d == (now().date() | string) and y != rota else 'false' }}
             '';
           }
           {
@@ -283,9 +284,18 @@ in {
           source = {description = "core, kimberly, or lily";};
         };
         sequence = [
+          # `owner` gets its own step on purpose. Nix emits attribute sets
+          # in alphabetical order, so `allowed` and `other` would be written
+          # BEFORE `owner`; Home Assistant renders variables in order, so
+          # both would read an undefined `owner`, making every bedroom press
+          # denied and every yield target kimberly.
           {
             variables = {
               owner = "{{ states('sensor.tv_owner') }}";
+            };
+          }
+          {
+            variables = {
               allowed = "{{ source == 'core' or source == owner }}";
               other = "{{ 'lily' if owner == 'kimberly' else 'kimberly' }}";
               this_led = "{{
