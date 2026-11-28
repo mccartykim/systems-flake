@@ -60,7 +60,7 @@ light:
     pin: GPIO35
     num_leds: 1
     chipset: ws2812
-    rgb_order: GRB
+    channel_colors: GRB
     restore_mode: ALWAYS_OFF
     effects:
       - strobe:

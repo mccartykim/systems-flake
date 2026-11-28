@@ -3,17 +3,22 @@
 # Two people share the living room. Ownership is a function of the weekday,
 # and the current owner can hand the rest of the day to the other person.
 #
-#   Rota:  Kimberly = Mon, Fri, Sat, Sun      Lily = Tue, Wed, Thu
+#   Rota:  editable in Home Assistant (one dropdown per weekday)
 #   Yield: owner presses their bedroom button OR the living-room button.
 #          The room flips to the other person until midnight.
 #
-# Stored state is deliberately tiny: ONE override plus the date it applies
-# to. Everything else is a template. A yield therefore expires by itself —
-# no midnight automation, no cleanup job — because the override only counts
-# when its stored date is today.
+# STORED STATE IS TINY. The rota and the two colours are user-editable
+# helpers so they can be changed from the HA UI with no rebuild. Only the
+# yield override carries runtime state, and it expires by itself: the
+# override only counts when its stored date is today, so there is no
+# midnight automation and no cleanup job.
 #
-# Three ESP32 nodes mirror the result:
-#   tv-living-room   LED + 12-pixel ring + button
+# Config lives in two places on purpose:
+#   - knobs (rota days, colours)      -> HA helpers, edited in the UI
+#   - structure (device roles, logic) -> this file, versioned in git
+#
+# Three ESP32 nodes mirror the result on their onboard LED:
+#   tv-living-room   LED + button
 #   tv-bed-kimberly  LED + button
 #   tv-bed-lily      LED + button
 #
@@ -21,18 +26,80 @@
 # from whoever currently owns the room, which means either person could
 # yield the other's day from the living room. That is accepted on trust
 # between two people; it is noted here so it is not mistaken for a bug.
-{...}: let
-  # ISO weekday numbers: Monday = 1 … Sunday = 7.
+{
+  lib,
+  ...
+}: let
+  # Default rota, used only as the initial helper values.
   # Lily takes the remaining days: Tuesday, Wednesday, Thursday.
-  kimberlyDays = [1 5 6 7];
+  rota = {
+    mon = "kimberly";
+    tue = "lily";
+    wed = "lily";
+    thu = "lily";
+    fri = "kimberly";
+    sat = "kimberly";
+    sun = "kimberly";
+  };
 
-  green = [40 200 80];
-  lavender = [150 110 220];
+  dayNames = {
+    mon = "Monday";
+    tue = "Tuesday";
+    wed = "Wednesday";
+    thu = "Thursday";
+    fri = "Friday";
+    sat = "Saturday";
+    sun = "Sunday";
+  };
+
+  rotaHelpers =
+    lib.mapAttrs' (
+      key: value:
+      lib.nameValuePair "tv_rota_${key}" {
+        name = "Rota: ${dayNames.${key}}";
+        options = ["kimberly" "lily"];
+        initial = value;
+        icon = "mdi:calendar-${key}";
+      }
+    )
+    rota;
 in {
   services.home-assistant.config.homeassistant.packages.tv_rota = {
-    input_select.tv_yield_to = {
-      name = "TV: Yield To";
-      options = ["none" "kimberly" "lily"];
+    # ------------------------------------------------------------------
+    # Knobs the household owns. Everything here is editable in the HA UI
+    # (Settings -> Devices & Services -> Helpers) and takes effect at once.
+    # ------------------------------------------------------------------
+    input_select =
+      rotaHelpers
+      // {
+        tv_yield_to = {
+          name = "TV: Yield To";
+          options = ["none" "kimberly" "lily"];
+          icon = "mdi:swap-horizontal";
+        };
+      };
+
+    input_text = {
+      tv_colour_kimberly = {
+        name = "Colour: Kimberly";
+        initial = "#28C850";
+        min = 7;
+        max = 7;
+        mode = "text";
+        icon = "mdi:palette";
+      };
+      tv_colour_lily = {
+        name = "Colour: Lily";
+        initial = "#9670DC";
+        min = 7;
+        max = 7;
+        mode = "text";
+        icon = "mdi:palette";
+      };
+    };
+
+    input_button.tv_yield_now = {
+      name = "Yield the room now";
       icon = "mdi:swap-horizontal";
     };
 
@@ -43,6 +110,9 @@ in {
       icon = "mdi:calendar-arrow-right";
     };
 
+    # ------------------------------------------------------------------
+    # Derived state. Nothing below is stored.
+    # ------------------------------------------------------------------
     template = [
       {
         sensor = [
@@ -51,7 +121,16 @@ in {
             unique_id = "tv_rota_owner";
             icon = "mdi:calendar-week";
             state = ''
-              {{ 'kimberly' if now().isoweekday() in ${builtins.toJSON kimberlyDays} else 'lily' }}
+              {% set m = {
+                1: 'input_select.tv_rota_mon',
+                2: 'input_select.tv_rota_tue',
+                3: 'input_select.tv_rota_wed',
+                4: 'input_select.tv_rota_thu',
+                5: 'input_select.tv_rota_fri',
+                6: 'input_select.tv_rota_sat',
+                7: 'input_select.tv_rota_sun',
+              } %}
+              {{ states(m[now().isoweekday()]) }}
             '';
           }
           {
@@ -76,15 +155,27 @@ in {
               {% endif %}
             '';
           }
+          {
+            name = "TV: Colour";
+            unique_id = "tv_colour";
+            icon = "mdi:palette";
+            state = ''
+              {% set owner = states('sensor.tv_owner') %}
+              {% set raw = states('input_text.tv_colour_kimberly') if owner == 'kimberly'
+                           else states('input_text.tv_colour_lily') %}
+              {% set hx = raw | replace("#", "") | trim | upper %}
+              {% set ok = hx | length == 6 and (hx | regex_findall('^[0-9A-F]{6}$') | length) == 1 %}
+              {{ hx if ok else ('28C850' if owner == 'kimberly' else '9670DC') }}
+            '';
+          }
         ];
       }
     ];
 
     script = {
-      # Paint the three LEDs and the living-room ring one colour.
-      # Colours are passed as separate integers because Home Assistant
-      # service data does not reliably coerce a templated list for
-      # rgb_color; three templated scalars do coerce cleanly.
+      # r/g/b arrive as strings from templates and are coerced back to ints
+      # by the light service schema; a templated list is used because Home
+      # Assistant does not accept a single templated expression here.
       tv_paint = {
         alias = "TV: paint devices";
         mode = "restart";
@@ -107,61 +198,26 @@ in {
               effect = "None";
             };
           }
-          {
-            action = "light.turn_on";
-            target.entity_id = "light.tv_living_room_ring";
-            data = {
-              rgb_color = ["{{ r | int }}" "{{ g | int }}" "{{ b | int }}"];
-              brightness = 102;
-            };
-          }
         ];
       };
 
-      # Resolve the owner and paint the matching colour.
+      # Resolve the owner's colour, then paint.
       tv_push = {
         alias = "TV: paint the owner's colour";
         mode = "restart";
         sequence = [
           {
-            choose = [
-              {
-                conditions = [
-                  {
-                    condition = "template";
-                    value_template = "{{ states('sensor.tv_owner') == 'kimberly' }}";
-                  }
-                ];
-                sequence = [
-                  {
-                    action = "script.tv_paint";
-                    data = {
-                      r = builtins.elemAt green 0;
-                      g = builtins.elemAt green 1;
-                      b = builtins.elemAt green 2;
-                    };
-                  }
-                ];
-              }
-              {
-                conditions = [
-                  {
-                    condition = "template";
-                    value_template = "{{ states('sensor.tv_owner') == 'lily' }}";
-                  }
-                ];
-                sequence = [
-                  {
-                    action = "script.tv_paint";
-                    data = {
-                      r = builtins.elemAt lavender 0;
-                      g = builtins.elemAt lavender 1;
-                      b = builtins.elemAt lavender 2;
-                    };
-                  }
-                ];
-              }
-            ];
+            variables = {
+              hx = "{{ states('sensor.tv_colour') }}";
+            };
+          }
+          {
+            action = "script.tv_paint";
+            data = {
+              r = "{{ hx[0:2] | int(0, 16) }}";
+              g = "{{ hx[2:4] | int(0, 16) }}";
+              b = "{{ hx[4:6] | int(0, 16) }}";
+            };
           }
         ];
       };
@@ -244,12 +300,16 @@ in {
 
     automation = [
       {
-        alias = "TV: owner changed → repaint";
-        id = "tv_owner_changed";
+        alias = "TV: owner or colour changed → repaint";
+        id = "tv_repaint";
         trigger = [
           {
             platform = "state";
             entity_id = "sensor.tv_owner";
+          }
+          {
+            platform = "state";
+            entity_id = "sensor.tv_colour";
           }
         ];
         action = [{action = "script.tv_push";}];
@@ -280,6 +340,22 @@ in {
           }
         ];
         action = [{action = "script.tv_push";}];
+      }
+      {
+        alias = "TV: yield-now helper button";
+        id = "tv_yield_now";
+        trigger = [
+          {
+            platform = "state";
+            entity_id = "input_button.tv_yield_now";
+          }
+        ];
+        action = [
+          {
+            action = "script.tv_press";
+            data.source = "core";
+          }
+        ];
       }
       {
         alias = "TV: living room button → yield";

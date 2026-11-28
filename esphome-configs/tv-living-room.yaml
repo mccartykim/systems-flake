@@ -3,15 +3,13 @@
 # Mirrors the weekday owner of the shared room. Home Assistant owns the
 # decision; this device only paints what HA sends.
 #
-#   GPIO35  onboard WS2812 (single pixel)  — "LED"
-#   GPIO1   12-pixel Adafruit NeoPixel ring — "Ring"
-#   GPIO41  built-in button                — "Button"
+#   GPIO35  onboard WS2812 (single pixel) — "LED"
+#   GPIO41  built-in button               — "Button"
 #
-# The ring is decorative: it shows the same colour as the LED, larger.
-# Delete the `ring` light block if the ring is not wanted; nothing else
-# refers to it except the `tv_paint` script in the HA package.
+# No display and no NeoPixel ring: the bench OLED and ring were hardware
+# tryouts only. The Grove pins stay free.
 #
-# Both lights boot OFF so a reboot cannot show a stale colour. HA repaints
+# The light boots OFF so a reboot cannot show a stale colour. HA repaints
 # on reconnect through the "TV: device reconnected" automation.
 
 esphome:
@@ -64,7 +62,7 @@ light:
     pin: GPIO35
     num_leds: 1
     chipset: ws2812
-    rgb_order: GRB
+    channel_colors: GRB
     restore_mode: ALWAYS_OFF
     effects:
       - strobe:
@@ -78,13 +76,3 @@ light:
               duration: 150ms
             - state: false
               duration: 150ms
-
-  - platform: esp32_rmt_led_strip
-    id: ring
-    name: "Ring"
-    pin: GPIO1
-    num_leds: 12
-    chipset: ws2812
-    rgb_order: GRB
-    rmt_symbols: 192
-    restore_mode: ALWAYS_OFF
