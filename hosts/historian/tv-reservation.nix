@@ -98,6 +98,43 @@ in {
       };
     };
 
+    # Independent brightness per device, in percent. The living room LED
+    # and the bedroom LEDs live in different rooms with different light
+    # levels, so one shared value would be wrong. 1% is the floor: 0 would
+    # make the ownership colour invisible, which is the whole point.
+    input_number = {
+      tv_brightness_living_room = {
+        name = "Brightness: Living Room";
+        min = 1;
+        max = 100;
+        step = 1;
+        initial = 60;
+        unit_of_measurement = "%";
+        mode = "slider";
+        icon = "mdi:brightness-6";
+      };
+      tv_brightness_kimberly = {
+        name = "Brightness: Kimberly";
+        min = 1;
+        max = 100;
+        step = 1;
+        initial = 60;
+        unit_of_measurement = "%";
+        mode = "slider";
+        icon = "mdi:brightness-6";
+      };
+      tv_brightness_lily = {
+        name = "Brightness: Lily";
+        min = 1;
+        max = 100;
+        step = 1;
+        initial = 60;
+        unit_of_measurement = "%";
+        mode = "slider";
+        icon = "mdi:brightness-6";
+      };
+    };
+
     input_button.tv_yield_now = {
       name = "Yield the room now";
       icon = "mdi:swap-horizontal";
@@ -184,19 +221,28 @@ in {
           g = {description = "Green 0-255";};
           b = {description = "Blue 0-255";};
         };
-        sequence = [
+        # One call per device so each keeps its own brightness. The light
+        # service schema coerces the templated percent back to 0-255.
+        sequence = map (d: {
+          action = "light.turn_on";
+          target.entity_id = d.entity;
+          data = {
+            rgb_color = ["{{ r | int }}" "{{ g | int }}" "{{ b | int }}"];
+            brightness = "{{ (states('input_number.${d.helper}') | float(60) * 255 / 100) | round(0) | int }}";
+            effect = "None";
+          };
+        }) [
           {
-            action = "light.turn_on";
-            target.entity_id = [
-              "light.tv_living_room_led"
-              "light.tv_bed_kimberly_led"
-              "light.tv_bed_lily_led"
-            ];
-            data = {
-              rgb_color = ["{{ r | int }}" "{{ g | int }}" "{{ b | int }}"];
-              brightness = 153;
-              effect = "None";
-            };
+            entity = "light.tv_living_room_led";
+            helper = "tv_brightness_living_room";
+          }
+          {
+            entity = "light.tv_bed_kimberly_led";
+            helper = "tv_brightness_kimberly";
+          }
+          {
+            entity = "light.tv_bed_lily_led";
+            helper = "tv_brightness_lily";
           }
         ];
       };
@@ -300,18 +346,27 @@ in {
 
     automation = [
       {
-        alias = "TV: owner or colour changed → repaint";
+        alias = "TV: owner, colour or brightness changed → repaint";
         id = "tv_repaint";
-        trigger = [
-          {
+        trigger =
+          [
+            {
+              platform = "state";
+              entity_id = "sensor.tv_owner";
+            }
+            {
+              platform = "state";
+              entity_id = "sensor.tv_colour";
+            }
+          ]
+          ++ map (helper: {
             platform = "state";
-            entity_id = "sensor.tv_owner";
-          }
-          {
-            platform = "state";
-            entity_id = "sensor.tv_colour";
-          }
-        ];
+            entity_id = "input_number.${helper}";
+          }) [
+            "tv_brightness_living_room"
+            "tv_brightness_kimberly"
+            "tv_brightness_lily"
+          ];
         action = [{action = "script.tv_push";}];
       }
       {
