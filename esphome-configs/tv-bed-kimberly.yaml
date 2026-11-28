@@ -1,0 +1,76 @@
+# TV room rota — Kimberly bedroom node.
+#
+# Shows the same colour as the living-room LED: who owns the shared room
+# today. Pressing the button yields the room to the other person, but only
+# while this person is the owner (Home Assistant enforces that).
+#
+#   GPIO35  onboard WS2812 (single pixel) — "LED"
+#   GPIO41  built-in button               — "Button"
+#
+# The light boots OFF so a reboot cannot show a stale colour. HA repaints
+# on reconnect through the "TV: device reconnected" automation.
+
+esphome:
+  name: tv-bed-kimberly
+  friendly_name: TV Bedroom Kimberly
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  framework:
+    type: esp-idf
+
+logger:
+  baud_rate: 0
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "TV-Bed-Kimberly"
+    password: !secret ap_password
+
+captive_portal:
+
+binary_sensor:
+  - platform: gpio
+    id: button
+    name: "Button"
+    pin:
+      number: GPIO41
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - delayed_off: 10ms
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: led
+    name: "LED"
+    pin: GPIO35
+    num_leds: 1
+    chipset: ws2812
+    rgb_order: GRB
+    restore_mode: ALWAYS_OFF
+    effects:
+      - strobe:
+          name: "Denied"
+          colors:
+            - state: true
+              brightness: 100%
+              red: 100%
+              green: 0%
+              blue: 0%
+              duration: 150ms
+            - state: false
+              duration: 150ms

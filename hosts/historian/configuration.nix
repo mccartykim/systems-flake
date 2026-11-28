@@ -66,6 +66,10 @@
     # .storage verified IP-clean, no USB hardware binding (see file header) ===
     ./home-assistant.nix
 
+    # Weekday TV-room rota with a one-day yield, driven by three ESP32
+    # buttons. Declared as an HA package so it stays versioned.
+    ./tv-reservation.nix
+
     # === a3j.6 phase 6a: Matrix homeserver (Tuwunel) + mautrix-discord (from
     # rich-evans) — embedded store, federation keys ride the state rsync
     # untouched ===
