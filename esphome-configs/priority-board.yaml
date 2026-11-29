@@ -1,0 +1,240 @@
+# priority-board — the ambient face of priority_bot.
+#
+# Hardware: M5Stack Atom S3 Lite.
+#   GPIO1 / GPIO2  Grove port, I2C        -> SSD1306 128x64 OLED
+#   GPIO5          bottom header pin G5   -> 12-pixel WS2812 ring (data)
+#   GPIO41         built-in button        -> reserved for card paging
+#
+# The ring gets its own GPIO because a WS2812 is not an I2C device: it needs
+# a dedicated pin driven by the RMT peripheral. GPIO1 is the OLED's SDA, so
+# sharing was never possible. GPIO5 is free on the bottom header.
+#
+# DATA PATH: priority_bot publishes one retained JSON message to
+# `priority/board`. This device subscribes directly, so the board keeps
+# showing the queue even when Home Assistant is restarting, and no HA token
+# is needed anywhere.
+#
+#   {"lines": ["Renew passport", "before March", "Reply to", "landlord", "Fix latch"],
+#    "urgency": 2}
+#
+# Exactly five pre-wrapped lines: the bot owns every layout decision, so this
+# firmware contains no text measurement or wrapping.
+
+esphome:
+  name: priority-board
+  friendly_name: "Priority Board"
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  framework:
+    type: esp-idf
+
+# Never enable USB-CDC logging here: it blocks esptool's reset line and the
+# board then needs a physical replug to flash.
+logger:
+  baud_rate: 0
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "Priority-Board"
+    password: !secret ap_password
+
+captive_portal:
+
+# The broker runs on historian. priority_bot and HA are both local to it.
+mqtt:
+  broker: 192.168.69.167
+  client_id: priority-board
+  on_json_message:
+    topic: priority/board
+    then:
+      # `x` is a JsonObjectConst here, so every view of it must be const.
+      - lambda: |-
+          auto text_of = [](JsonVariantConst v) -> std::string {
+            const char *s = v.as<const char *>();
+            return s ? std::string(s) : std::string();
+          };
+          if (x["lines"].is<JsonArrayConst>()) {
+            JsonArrayConst a = x["lines"].as<JsonArrayConst>();
+            const int n = static_cast<int>(a.size());
+            id(g_l1) = n > 0 ? text_of(a[0]) : std::string();
+            id(g_l2) = n > 1 ? text_of(a[1]) : std::string();
+            id(g_l3) = n > 2 ? text_of(a[2]) : std::string();
+            id(g_l4) = n > 3 ? text_of(a[3]) : std::string();
+            id(g_l5) = n > 4 ? text_of(a[4]) : std::string();
+          }
+          if (x["urgency"].is<int>()) {
+            id(g_urgency) = x["urgency"].as<int>();
+          }
+          id(oled).update();
+      # Colour says importance, speed says urgency. Both readable at a glance.
+      - if:
+          condition:
+            lambda: "return id(g_urgency) >= 4;"
+          then:
+            - light.turn_on:
+                id: ring
+                red: 100%
+                green: 0%
+                blue: 0%
+                brightness: 85%
+                effect: "Due Now"
+      - if:
+          condition:
+            lambda: "return id(g_urgency) == 3;"
+          then:
+            - light.turn_on:
+                id: ring
+                red: 100%
+                green: 40%
+                blue: 0%
+                brightness: 75%
+                effect: "Soon"
+      - if:
+          condition:
+            lambda: "return id(g_urgency) == 2;"
+          then:
+            - light.turn_on:
+                id: ring
+                red: 90%
+                green: 75%
+                blue: 0%
+                brightness: 60%
+                effect: "Approaching"
+      - if:
+          condition:
+            lambda: "return id(g_urgency) == 1;"
+          then:
+            - light.turn_on:
+                id: ring
+                red: 0%
+                green: 45%
+                blue: 100%
+                brightness: 45%
+                effect: "Routine"
+      - if:
+          condition:
+            lambda: "return id(g_urgency) <= 0;"
+          then:
+            - light.turn_on:
+                id: ring
+                red: 0%
+                green: 60%
+                blue: 30%
+                brightness: 12%
+                effect: none
+
+globals:
+  - id: g_l1
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: g_l2
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: g_l3
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: g_l4
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: g_l5
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: g_urgency
+    type: int
+    restore_value: false
+    initial_value: "0"
+
+font:
+  - file: "gfonts://Roboto"
+    id: f_feature
+    size: 11
+  - file: "gfonts://Roboto"
+    id: f_queue
+    size: 8
+
+i2c:
+  - id: bus_grove
+    sda: GPIO1
+    scl: GPIO2
+    frequency: 100kHz
+
+display:
+  - platform: ssd1306_i2c
+    id: oled
+    i2c_id: bus_grove
+    model: "SSD1306 128x64"
+    address: 0x3C
+    update_interval: never
+    lambda: |-
+      it.fill(Color::BLACK);
+      it.printf(0, 0, id(f_feature), "%s", id(g_l1).c_str());
+      it.printf(0, 12, id(f_feature), "%s", id(g_l2).c_str());
+      it.line(0, 26, it.get_width() - 1, 26, Color::WHITE);
+      it.printf(0, 30, id(f_queue), "%s", id(g_l3).c_str());
+      it.printf(0, 41, id(f_queue), "%s", id(g_l4).c_str());
+      it.printf(0, 52, id(f_queue), "%s", id(g_l5).c_str());
+
+binary_sensor:
+  - platform: gpio
+    id: button
+    name: "Button"
+    pin:
+      number: GPIO41
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - delayed_off: 10ms
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: ring
+    name: "Ring"
+    pin: GPIO5
+    num_leds: 12
+    chipset: ws2812
+    channel_colors: GRB
+    rmt_symbols: 192
+    restore_mode: ALWAYS_OFF
+    effects:
+      - pulse:
+          name: "Routine"
+          transition_length: 4s
+          update_interval: 8s
+      - pulse:
+          name: "Approaching"
+          transition_length: 2s
+          update_interval: 4s
+      - pulse:
+          name: "Soon"
+          transition_length: 0.8s
+          update_interval: 1.6s
+      - strobe:
+          name: "Due Now"
+          colors:
+            - state: true
+              brightness: 100%
+              red: 100%
+              green: 0%
+              blue: 0%
+              duration: 350ms
+            - state: false
+              duration: 350ms
