@@ -1,13 +1,14 @@
 # priority-board — the ambient face of priority_bot.
 #
 # Hardware: M5Stack Atom S3 Lite.
-#   GPIO1 / GPIO2  Grove port, I2C        -> SSD1306 128x64 OLED
-#   GPIO8          bottom header pin G8   -> 12-pixel WS2812 ring (data)
+#   GPIO38 / GPIO39  bottom header       -> SSD1306 (SCL on G38, SDA on G39)
 #   GPIO41         built-in button        -> reserved for card paging
 #
 # The ring gets its own GPIO because a WS2812 is not an I2C device: it needs
 # a dedicated pin driven by the RMT peripheral. GPIO1 is the OLED's SDA, so
-# sharing was never possible. GPIO8 is free on the bottom header.
+# The OLED lives on the G38/G39 header pins. There is no addressable LED: the
+# ring was removed, and urgency is shown by inverting the panel instead, which
+# reads across a room without a torch pointed at it.
 #
 # DATA PATH: priority_bot publishes one retained JSON message to
 # `priority/board`. This device subscribes directly, so the board keeps
@@ -19,17 +20,6 @@
 #
 # Exactly five pre-wrapped lines: the bot owns every layout decision, so this
 # firmware contains no text measurement or wrapping.
-
-# Ring brightness by urgency level. Twelve WS2812s at arm's length are far too
-# bright at full power: the eye is logarithmic, so 35% already reads as "loud"
-# and 6% is a calm ember. Tune these numbers, not the actions below.
-substitutions:
-  ring_u4: "35"   # due now
-  ring_u3: "28"   # soon
-  ring_u2: "20"   # approaching
-  ring_u1: "12"   # routine
-  ring_u0: "6"    # nothing pending
-  ring_peak: "45" # strobe peak for "due now"
 
 esphome:
   name: priority-board
@@ -44,7 +34,11 @@ esp32:
 # Never enable USB-CDC logging here: it blocks esptool's reset line and the
 # board then needs a physical replug to flash.
 logger:
-  baud_rate: 0
+  # Enabled for bench work: without it a hang gives no clue at all, because a
+  # blocked setup never starts the API that carries the logs.
+  baud_rate: 115200
+  hardware_uart: USB_SERIAL_JTAG
+  level: DEBUG
 
 api:
   encryption:
@@ -106,63 +100,7 @@ mqtt:
           // A fresh queue means the reader is lost: show the top of the list.
           id(g_page) = -1;
           id(g_last_press) = millis();
-          id(oled).update();
-      # Colour says importance, speed says urgency. Both readable at a glance.
-      - if:
-          condition:
-            lambda: "return id(g_urgency) >= 4;"
-          then:
-            - light.turn_on:
-                id: ring
-                red: 100%
-                green: 0%
-                blue: 0%
-                brightness: ${ring_u4}%
-                effect: "Due Now"
-      - if:
-          condition:
-            lambda: "return id(g_urgency) == 3;"
-          then:
-            - light.turn_on:
-                id: ring
-                red: 100%
-                green: 40%
-                blue: 0%
-                brightness: ${ring_u3}%
-                effect: "Soon"
-      - if:
-          condition:
-            lambda: "return id(g_urgency) == 2;"
-          then:
-            - light.turn_on:
-                id: ring
-                red: 90%
-                green: 75%
-                blue: 0%
-                brightness: ${ring_u2}%
-                effect: "Approaching"
-      - if:
-          condition:
-            lambda: "return id(g_urgency) == 1;"
-          then:
-            - light.turn_on:
-                id: ring
-                red: 0%
-                green: 45%
-                blue: 100%
-                brightness: ${ring_u1}%
-                effect: "Routine"
-      - if:
-          condition:
-            lambda: "return id(g_urgency) <= 0;"
-          then:
-            - light.turn_on:
-                id: ring
-                red: 0%
-                green: 60%
-                blue: 30%
-                brightness: ${ring_u0}%
-                effect: none
+          if (!id(oled).is_failed()) id(oled).update();
 
 globals:
   - id: g_l1
@@ -203,23 +141,39 @@ globals:
     type: uint32_t
     restore_value: false
     initial_value: "0"
+  # Urgency without a ring: flip the whole panel white-on-black and back.
+  - id: g_invert
+    type: bool
+    restore_value: false
+    initial_value: "false"
 
 font:
-  # The ellipsis is not in the default ASCII glyph set, so it is requested
-  # explicitly. Without it a truncated line renders with a blank gap.
+  # No `glyphs:` key here on purpose. Setting it replaces the font's whole
+  # glyph table instead of adding to it, which turned every character into a
+  # tofu box. Truncation uses three ASCII dots, which always have glyphs.
   - file: "gfonts://Roboto"
     id: f_feature
     size: 11
-    glyphs: ["…"]
   - file: "gfonts://Roboto"
     id: f_queue
     size: 8
-    glyphs: ["…"]
 
 i2c:
   - id: bus_grove
+    scan: true
+    # Header order is VIN_5V, GND, G39, G38. This orientation keeps the app
+    # running; the crossed one hangs the bus, which is what a stuck or
+    # unpowered slave does.
+    sda: GPIO39
+    scl: GPIO38
+    frequency: 100kHz
+  # Second bus, purely diagnostic: the Grove port is where a panel answered
+  # on the very first boot ("Found device at address 0x3C", GPIO1/GPIO2).
+  # Scanning both in one flash says which wiring actually sees a panel.
+  - id: bus_probe
     sda: GPIO1
     scl: GPIO2
+    scan: true
     frequency: 100kHz
 
 display:
@@ -230,24 +184,25 @@ display:
     address: 0x3C
     update_interval: never
     lambda: |-
-      it.fill(Color::BLACK);
+      const Color ink = id(g_invert) ? Color::BLACK : Color::WHITE;
+      it.fill(id(g_invert) ? Color::WHITE : Color::BLACK);
       const int base = id(g_page) * 5;
       if (id(g_page) >= 0 && base + 4 < static_cast<int>(id(g_pages).size())) {
         // One task, big title, four lines of blurb to jog the memory.
-        it.printf(0, 0, id(f_feature), "%s", id(g_pages)[base].c_str());
-        it.line(0, 14, it.get_width() - 1, 14, Color::WHITE);
+        it.printf(0, 0, id(f_feature), ink, "%s", id(g_pages)[base].c_str());
+        it.line(0, 14, it.get_width() - 1, 14, ink);
         for (int i = 0; i < 4; i++) {
-          it.printf(0, 18 + i * 11, id(f_queue), "%s",
+          it.printf(0, 18 + i * 11, id(f_queue), ink, "%s",
                     id(g_pages)[base + 1 + i].c_str());
         }
       } else {
         // Home: the ranked list.
-        it.printf(0, 0, id(f_feature), "%s", id(g_l1).c_str());
-        it.printf(0, 12, id(f_feature), "%s", id(g_l2).c_str());
-        it.line(0, 26, it.get_width() - 1, 26, Color::WHITE);
-        it.printf(0, 30, id(f_queue), "%s", id(g_l3).c_str());
-        it.printf(0, 41, id(f_queue), "%s", id(g_l4).c_str());
-        it.printf(0, 52, id(f_queue), "%s", id(g_l5).c_str());
+        it.printf(0, 0, id(f_feature), ink, "%s", id(g_l1).c_str());
+        it.printf(0, 12, id(f_feature), ink, "%s", id(g_l2).c_str());
+        it.line(0, 26, it.get_width() - 1, 26, ink);
+        it.printf(0, 30, id(f_queue), ink, "%s", id(g_l3).c_str());
+        it.printf(0, 41, id(f_queue), ink, "%s", id(g_l4).c_str());
+        it.printf(0, 52, id(f_queue), ink, "%s", id(g_l5).c_str());
       }
 
 binary_sensor:
@@ -272,51 +227,35 @@ binary_sensor:
             id(g_page) += 1;
           }
           id(g_last_press) = millis();
-          id(oled).update();
+          if (!id(oled).is_failed()) id(oled).update();
 
 # Reading a page must not strand the display. After 15 quiet seconds the
 # reader has either absorbed the blurb or walked away; either way the ranked
 # list is the useful thing to show.
 interval:
+  # Bench diagnostic: state plainly whether the panel came up, every five
+  # seconds, so a steady-state capture answers it without a reboot.
+  - interval: 5s
+    then:
+      - lambda: |-
+          ESP_LOGI("diag", "display_failed=%d", id(oled).is_failed());
+  # Urgency 4 means "do something now": flash the panel rather than light a
+  # ring. Anything calmer leaves it steady.
+  - interval: 500ms
+    then:
+      - lambda: |-
+          if (id(g_urgency) >= 4) {
+            id(g_invert) = !id(g_invert);
+            if (!id(oled).is_failed()) id(oled).update();
+          } else if (id(g_invert)) {
+            id(g_invert) = false;
+            if (!id(oled).is_failed()) id(oled).update();
+          }
   - interval: 1s
     then:
       - lambda: |-
           if (id(g_page) >= 0 && millis() - id(g_last_press) > 15000) {
             id(g_page) = -1;
-            id(oled).update();
+            if (!id(oled).is_failed()) id(oled).update();
           }
 
-light:
-  - platform: esp32_rmt_led_strip
-    id: ring
-    name: "Ring"
-    pin: GPIO8
-    num_leds: 12
-    chipset: ws2812
-    channel_colors: GRB
-    rmt_symbols: 192
-    restore_mode: ALWAYS_OFF
-    effects:
-      - pulse:
-          name: "Routine"
-          transition_length: 4s
-          update_interval: 8s
-      - pulse:
-          name: "Approaching"
-          transition_length: 2s
-          update_interval: 4s
-      - pulse:
-          name: "Soon"
-          transition_length: 0.8s
-          update_interval: 1.6s
-      - strobe:
-          name: "Due Now"
-          colors:
-            - state: true
-              brightness: ${ring_peak}%
-              red: 100%
-              green: 0%
-              blue: 0%
-              duration: 350ms
-            - state: false
-              duration: 350ms
