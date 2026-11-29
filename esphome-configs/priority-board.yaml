@@ -156,7 +156,9 @@ font:
     size: 11
   - file: "gfonts://Roboto"
     id: f_queue
-    size: 8
+    # Was 8, which is hard to read at arm's length. The queue rows are already
+    # spaced 11 px apart, so a 10 px face fits the existing layout unchanged.
+    size: 10
 
 i2c:
   - id: bus_grove
