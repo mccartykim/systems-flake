@@ -2,12 +2,12 @@
 #
 # Hardware: M5Stack Atom S3 Lite.
 #   GPIO1 / GPIO2  Grove port, I2C        -> SSD1306 128x64 OLED
-#   GPIO5          bottom header pin G5   -> 12-pixel WS2812 ring (data)
+#   GPIO8          bottom header pin G8   -> 12-pixel WS2812 ring (data)
 #   GPIO41         built-in button        -> reserved for card paging
 #
 # The ring gets its own GPIO because a WS2812 is not an I2C device: it needs
 # a dedicated pin driven by the RMT peripheral. GPIO1 is the OLED's SDA, so
-# sharing was never possible. GPIO5 is free on the bottom header.
+# sharing was never possible. GPIO8 is free on the bottom header.
 #
 # DATA PATH: priority_bot publishes one retained JSON message to
 # `priority/board`. This device subscribes directly, so the board keeps
@@ -19,6 +19,17 @@
 #
 # Exactly five pre-wrapped lines: the bot owns every layout decision, so this
 # firmware contains no text measurement or wrapping.
+
+# Ring brightness by urgency level. Twelve WS2812s at arm's length are far too
+# bright at full power: the eye is logarithmic, so 35% already reads as "loud"
+# and 6% is a calm ember. Tune these numbers, not the actions below.
+substitutions:
+  ring_u4: "35"   # due now
+  ring_u3: "28"   # soon
+  ring_u2: "20"   # approaching
+  ring_u1: "12"   # routine
+  ring_u0: "6"    # nothing pending
+  ring_peak: "45" # strobe peak for "due now"
 
 esphome:
   name: priority-board
@@ -77,6 +88,24 @@ mqtt:
           if (x["urgency"].is<int>()) {
             id(g_urgency) = x["urgency"].as<int>();
           }
+          id(g_pages).clear();
+          if (x["pages"].is<JsonArrayConst>()) {
+            for (JsonVariantConst pv : x["pages"].as<JsonArrayConst>()) {
+              JsonObjectConst page = pv.as<JsonObjectConst>();
+              id(g_pages).push_back(text_of(page["title"]));
+              // A missing or non-array "lines" yields a null array of size 0,
+              // so no separate type check is needed.
+              JsonArrayConst blurb = page["lines"].as<JsonArrayConst>();
+              for (int i = 0; i < 4; i++) {
+                id(g_pages).push_back(
+                    i < static_cast<int>(blurb.size()) ? text_of(blurb[i])
+                                                       : std::string());
+              }
+            }
+          }
+          // A fresh queue means the reader is lost: show the top of the list.
+          id(g_page) = -1;
+          id(g_last_press) = millis();
           id(oled).update();
       # Colour says importance, speed says urgency. Both readable at a glance.
       - if:
@@ -88,7 +117,7 @@ mqtt:
                 red: 100%
                 green: 0%
                 blue: 0%
-                brightness: 85%
+                brightness: ${ring_u4}%
                 effect: "Due Now"
       - if:
           condition:
@@ -99,7 +128,7 @@ mqtt:
                 red: 100%
                 green: 40%
                 blue: 0%
-                brightness: 75%
+                brightness: ${ring_u3}%
                 effect: "Soon"
       - if:
           condition:
@@ -110,7 +139,7 @@ mqtt:
                 red: 90%
                 green: 75%
                 blue: 0%
-                brightness: 60%
+                brightness: ${ring_u2}%
                 effect: "Approaching"
       - if:
           condition:
@@ -121,7 +150,7 @@ mqtt:
                 red: 0%
                 green: 45%
                 blue: 100%
-                brightness: 45%
+                brightness: ${ring_u1}%
                 effect: "Routine"
       - if:
           condition:
@@ -132,7 +161,7 @@ mqtt:
                 red: 0%
                 green: 60%
                 blue: 30%
-                brightness: 12%
+                brightness: ${ring_u0}%
                 effect: none
 
 globals:
@@ -160,14 +189,32 @@ globals:
     type: int
     restore_value: false
     initial_value: "0"
+  # Paged detail. Five strings per page: title, then four blurb lines.
+  # The bot wraps and pads every line, so this firmware only prints.
+  - id: g_pages
+    type: std::vector<std::string>
+    restore_value: false
+  # -1 means the home screen, our ranked list. Any other value is a page.
+  - id: g_page
+    type: int
+    restore_value: false
+    initial_value: "-1"
+  - id: g_last_press
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
 
 font:
+  # The ellipsis is not in the default ASCII glyph set, so it is requested
+  # explicitly. Without it a truncated line renders with a blank gap.
   - file: "gfonts://Roboto"
     id: f_feature
     size: 11
+    glyphs: ["…"]
   - file: "gfonts://Roboto"
     id: f_queue
     size: 8
+    glyphs: ["…"]
 
 i2c:
   - id: bus_grove
@@ -184,12 +231,24 @@ display:
     update_interval: never
     lambda: |-
       it.fill(Color::BLACK);
-      it.printf(0, 0, id(f_feature), "%s", id(g_l1).c_str());
-      it.printf(0, 12, id(f_feature), "%s", id(g_l2).c_str());
-      it.line(0, 26, it.get_width() - 1, 26, Color::WHITE);
-      it.printf(0, 30, id(f_queue), "%s", id(g_l3).c_str());
-      it.printf(0, 41, id(f_queue), "%s", id(g_l4).c_str());
-      it.printf(0, 52, id(f_queue), "%s", id(g_l5).c_str());
+      const int base = id(g_page) * 5;
+      if (id(g_page) >= 0 && base + 4 < static_cast<int>(id(g_pages).size())) {
+        // One task, big title, four lines of blurb to jog the memory.
+        it.printf(0, 0, id(f_feature), "%s", id(g_pages)[base].c_str());
+        it.line(0, 14, it.get_width() - 1, 14, Color::WHITE);
+        for (int i = 0; i < 4; i++) {
+          it.printf(0, 18 + i * 11, id(f_queue), "%s",
+                    id(g_pages)[base + 1 + i].c_str());
+        }
+      } else {
+        // Home: the ranked list.
+        it.printf(0, 0, id(f_feature), "%s", id(g_l1).c_str());
+        it.printf(0, 12, id(f_feature), "%s", id(g_l2).c_str());
+        it.line(0, 26, it.get_width() - 1, 26, Color::WHITE);
+        it.printf(0, 30, id(f_queue), "%s", id(g_l3).c_str());
+        it.printf(0, 41, id(f_queue), "%s", id(g_l4).c_str());
+        it.printf(0, 52, id(f_queue), "%s", id(g_l5).c_str());
+      }
 
 binary_sensor:
   - platform: gpio
@@ -203,12 +262,35 @@ binary_sensor:
         pullup: true
     filters:
       - delayed_off: 10ms
+    on_press:
+      - lambda: |-
+          const int count = static_cast<int>(id(g_pages).size()) / 5;
+          if (count <= 0) return;              // nothing to page through
+          if (id(g_page) + 1 >= count) {
+            id(g_page) = -1;                   // past the last page: home
+          } else {
+            id(g_page) += 1;
+          }
+          id(g_last_press) = millis();
+          id(oled).update();
+
+# Reading a page must not strand the display. After 15 quiet seconds the
+# reader has either absorbed the blurb or walked away; either way the ranked
+# list is the useful thing to show.
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (id(g_page) >= 0 && millis() - id(g_last_press) > 15000) {
+            id(g_page) = -1;
+            id(oled).update();
+          }
 
 light:
   - platform: esp32_rmt_led_strip
     id: ring
     name: "Ring"
-    pin: GPIO5
+    pin: GPIO8
     num_leds: 12
     chipset: ws2812
     channel_colors: GRB
@@ -231,7 +313,7 @@ light:
           name: "Due Now"
           colors:
             - state: true
-              brightness: 100%
+              brightness: ${ring_peak}%
               red: 100%
               green: 0%
               blue: 0%
