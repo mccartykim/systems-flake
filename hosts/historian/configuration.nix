@@ -38,6 +38,10 @@
     # decisions.
     ./dsh.nix
 
+    # priority_bot — the task queue behind the desk display. The module and
+    # the package both live in the priority_bot repo.
+    ./priority-bot.nix
+
     # === a3j.5 low-risk service migrations (from rich-evans) ===
     # All registry-gated via kimb.services (services/default.nix): each file
     # is inert (mkIf) until its entry moves to the historian bucket at

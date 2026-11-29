@@ -5,7 +5,7 @@
   self,
   ...
 }: let
-  inherit (inputs) nixpkgs nixos-hardware nixos-facter-modules copyparty nil-flake media-classifier bin-finder-ai org-life-coach org-crm lifecoach-organism vacuum-organism;
+  inherit (inputs) nixpkgs nixos-hardware nixos-facter-modules copyparty nil-flake media-classifier bin-finder-ai priority-bot org-life-coach org-crm lifecoach-organism vacuum-organism;
   inherit (config.flake.lib) mkDesktop mkServer mkHomeManager commonModules;
 in {
   flake.nixosConfigurations = {
@@ -65,6 +65,8 @@ in {
         # package and options), mirroring media-classifier. Enabled in
         # hosts/historian/configuration.nix.
         bin-finder-ai.nixosModules.default
+        # priority_bot — feeds, gate and agent for the desk display.
+        priority-bot.nixosModules.default
       ];
     };
     total-eclipse = mkDesktop {

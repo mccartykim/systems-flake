@@ -39,6 +39,12 @@
     bin-finder-ai.url = "git+ssh://git@github.com/mccartykim/bin_finder_ai.git";
     bin-finder-ai.inputs.nixpkgs.follows = "nixpkgs";
 
+    # priority_bot — the task queue behind the desk display. Same delivery as
+    # bin-finder-ai: colmena builds on historian, so historian evaluates this
+    # flake and must fetch the input itself. That rules out a path: input.
+    priority-bot.url = "git+ssh://git@github.com/mccartykim/priority_bot.git";
+    priority-bot.inputs.nixpkgs.follows = "nixpkgs";
+
     nixos-hardware.url = "github:NixOS/nixos-hardware/master";
     nix-darwin.url = "github:LnL7/nix-darwin/nix-darwin-26.05";
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs-darwin";

@@ -1766,6 +1766,26 @@
         "type": "github"
       }
     },
+    "priority-bot": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795936368,
+        "narHash": "sha256-IUepejC6lasc97OIMuDnp8L3BSsT1jtoeIfP4x5GYMk=",
+        "ref": "refs/heads/master",
+        "rev": "f64ab21fc31c609ccf62741b52ab391732e7295a",
+        "revCount": 15,
+        "type": "git",
+        "url": "ssh://git@github.com/mccartykim/priority_bot.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "ssh://git@github.com/mccartykim/priority_bot.git"
+      }
+    },
     "pyproject-build-systems": {
       "inputs": {
         "nixpkgs": [
@@ -1944,6 +1964,7 @@
         "org-agent": "org-agent",
         "org-crm": "org-crm",
         "org-life-coach": "org-life-coach",
+        "priority-bot": "priority-bot",
         "qwen3-tts-cuda": "qwen3-tts-cuda",
         "restic-b2-backup": "restic-b2-backup",
         "srvos": "srvos",
