@@ -1773,11 +1773,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795997933,
-        "narHash": "sha256-LsXmc3aE51M7XV67UK1Y9ppl5WxVHMAu5XFXeg29AFI=",
+        "lastModified": 1795998970,
+        "narHash": "sha256-DmeBiegW8fzAJdErFeQYNoXRdu+7BgPNZY4GRGTB5F8=",
         "ref": "refs/heads/master",
-        "rev": "721da340c61f7b6b3f7ab852a371c0a86cd84285",
-        "revCount": 25,
+        "rev": "975a775ee584319a36925e03b0d23cb000c6c679",
+        "revCount": 26,
         "type": "git",
         "url": "ssh://git@github.com/mccartykim/priority_bot.git"
       },
