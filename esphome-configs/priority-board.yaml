@@ -100,6 +100,7 @@ mqtt:
           // A fresh queue means the reader is lost: show the top of the list.
           id(g_page) = -1;
           id(g_last_press) = millis();
+          id(g_dirty) = true;
           if (!id(oled).is_failed()) id(oled).update();
 
 globals:
@@ -138,6 +139,17 @@ globals:
     restore_value: false
     initial_value: "-1"
   - id: g_last_press
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  # Self-healing repaint. The panel has update_interval: never, so a message
+  # that arrives while the device is still booting is painted into a display
+  # that does not exist yet and the screen stays dark until the next publish.
+  - id: g_dirty
+    type: bool
+    restore_value: false
+    initial_value: "true"
+  - id: g_last_paint
     type: uint32_t
     restore_value: false
     initial_value: "0"
@@ -235,6 +247,18 @@ binary_sensor:
 # reader has either absorbed the blurb or walked away; either way the ranked
 # list is the useful thing to show.
 interval:
+  # Repaint when the content changed, and at least once a minute as a floor, so
+  # a missed message cannot leave the panel blank for hours.
+  - interval: 5s
+    then:
+      - lambda: |-
+          if (id(oled).is_failed()) return;
+          const uint32_t now_ms = millis();
+          if (id(g_dirty) || now_ms - id(g_last_paint) > 60000) {
+            id(oled).update();
+            id(g_dirty) = false;
+            id(g_last_paint) = now_ms;
+          }
   # Bench diagnostic: state plainly whether the panel came up, every five
   # seconds, so a steady-state capture answers it without a reboot.
   - interval: 5s
