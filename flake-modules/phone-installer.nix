@@ -73,10 +73,11 @@
         set -euo pipefail
 
         HOST_NAME=${lib.escapeShellArg hostName}
-        # AVF console = root; sudo is broken on the pVM kernel (seccomp/ptrace
-        # unsupported → "operation not supported"), so everything runs as root.
+        # The AVF shared folder (phone_projects) is mounted noexec: exec and
+        # chmod fail there with "operation not supported". sudo itself works.
+        # Read the script through bash as root; never run ./script.
         if [ "$(id -u)" != "0" ]; then
-          echo "ERROR: run as root (the AVF console user) — sudo is unsupported here" >&2
+          echo "ERROR: run as root: sudo bash <script> (the shared folder is noexec; do not use ./script)" >&2
           exit 1
         fi
         REPO_URL=${lib.escapeShellArg repoUrl}
@@ -388,7 +389,7 @@
       # screen behavior on the AVF Terminal display; KDE/XFCE customization
       # never stuck, so no desktop meta-packages, no display manager.
       enableXfce = false;
-      extraAptPackages = ["weston"];
+      extraAptPackages = ["weston" "openssh-server"];
       # The system-manager config hardens sshd (sshd_config.d + ssh.service
       # After=nebula-mainnet) but assumes ssh.service exists; a fresh AVF
       # Debian image doesn't ship openssh-server. Install it here so the

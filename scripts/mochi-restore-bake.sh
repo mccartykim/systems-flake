@@ -101,10 +101,11 @@ cat > "$OUT" <<'HDR'
 # alone: the key-restore stage (Stage 3b, inside a nix shell) tries the
 # YubiKey (USB-OTG, touch) first and falls back to the passphrase. The
 # passphrase lives in a SEPARATE Bitwarden entry. GENERATED; never commit.
-# Run as ROOT on the AVF console (sudo is broken on the pVM kernel:
-# "operation not supported" — everything here runs root-native).
+# Run as root through bash: `sudo bash script.sh`. The AVF shared folder is
+# mounted noexec, so `./script.sh` and `chmod +x` fail with "operation not
+# supported". sudo itself works.
 if [ "$(id -u)" != "0" ]; then
-  echo "ERROR: run as root (the AVF console user) — sudo is unsupported here" >&2
+  echo "ERROR: run as root: sudo bash <script> (the shared folder is noexec; do not use ./script)" >&2
   exit 1
 fi
 set -euo pipefail

@@ -4,6 +4,40 @@ Debian Linux VM inside Android's AVF (Android Virtualization Framework) on
 the Pixel 9 Pro. AVF is an Android beta and randomly wipes its disk image,
 so the bootstrap path is designed for fast, idempotent recovery.
 
+## Fast path: mesh + SSH in about a minute
+
+The AVF shared folder (`phone_projects`) is mounted **noexec**. `chmod +x`
+and `./script` fail there with `Operation not supported`. `sudo` itself
+works. Read the script through bash:
+
+```bash
+sudo bash ~/phone_projects/bootstrap/mochi-vital.sh
+```
+
+This is the Nix-free path. It installs `openssh-server`, writes the
+current Nebula cert (`mochi`, `10.100.0.8`), adds the fleet `/etc/hosts`
+block, and starts `ssh` + `nebula`. Verify from a peer:
+
+```bash
+ssh kimb@10.100.0.8
+```
+
+Before the full system-manager restore, stop the temporary unit so it does
+not fight the declarative one over `nebula0`:
+
+```bash
+sudo systemctl disable --now nebula.service
+```
+
+Then run the full restore over SSH, inside `tmux`:
+
+```bash
+sudo bash ~/phone_projects/bootstrap/mochi-restore.sh
+```
+
+`mochi-restore.sh` installs Nix, switches system-manager, and replaces the
+temporary Nebula material with the age-decrypted `nebula-mainnet` service.
+
 ## Substrate choice
 
 **Debian + system-manager**, not nixos-avf. nixos-avf was tried and never
