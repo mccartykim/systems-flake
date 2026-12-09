@@ -40,8 +40,12 @@
   # from USB). grub-mkimage is ABI-tolerant, so nixpkgs' mkimage (any
   # version) repacking these 2.12 modules is fine. Swap back to a pure
   # pkgs.grub2_efi once nixpkgs' grub boots Xen on AMI Aptio firmware.
+  # Fetch from snapshot.debian.org, not from the live pool: Debian deletes
+  # superseded point releases (deb13u2 is already gone; only deb13u4 remains),
+  # so a pool URL breaks every rebuild of this host after each point release.
+  # Same bytes, same hash; snapshot never rewrites or drops a file.
   grubModulesDeb = pkgs.fetchurl {
-    url = "https://deb.debian.org/debian/pool/main/g/grub2/grub-efi-amd64-bin_2.12-9+deb13u2_amd64.deb";
+    url = "https://snapshot.debian.org/archive/debian/20260504T084255Z/pool/main/g/grub2/grub-efi-amd64-bin_2.12-9+deb13u2_amd64.deb";
     hash = "sha256-1IbWLIOqGX+Dwd0FYP/ZbZHIlvTVhIUWTrfhYj57/eI=";
   };
   grub2112Modules = pkgs.runCommand "grub-2.12-x86_64-efi-modules" {} ''
