@@ -225,10 +225,17 @@
   # EXPORT (below): rich-evans's remaining drive consumers (copyparty,
   # email-digest Maildir, org-crm bulk — the 6b cohort) keep working
   # unchanged at /mnt/seagate until their cutovers, then the export drops.
+  # Device is the SEAGATE (LABEL=media, ST2000LM007). The old PNY UUID,
+  # 980870c5-7397-45dd-9f01-972f9b51d0f6, is dead: generations 349/350
+  # (Dec 5) carried the value below, then the Dec 9 rebuild from an
+  # unfixed revision reverted to the PNY UUID, unmounted the drive, and
+  # media-symlink-cleanup pruned every /srv/media symlink. Do not put the
+  # PNY UUID back. device-timeout keeps a missing disk from stalling boot
+  # (nofail already lets boot continue).
   fileSystems."/mnt/media-drive" = {
-    device = "/dev/disk/by-uuid/980870c5-7397-45dd-9f01-972f9b51d0f6";
+    device = "/dev/disk/by-uuid/28b037a6-af19-46dd-848f-2d7293bf8ba5";
     fsType = "ext4";
-    options = ["nofail" "noatime" "commit=60"];
+    options = ["nofail" "noatime" "commit=60" "x-systemd.device-timeout=10"];
   };
 
   # === a3j.6 completion: reverse-NFS export REMOVED (the seagate is local) ===
