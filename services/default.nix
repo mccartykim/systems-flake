@@ -366,6 +366,10 @@
         auth = "authelia";
         publicAccess = true;
         websockets = true;
+        # The 401 from dsh's root page goes here, where the dsh-pair plugin
+        # trades the Remote-User header Authelia forwarded for dsh's own
+        # launch-token exchange. The token still gates the direct overlay URL.
+        pairPath = "/pair";
       };
       # Plaid Link callback — the money_checker link server on historian. This
       # duplicate drives, in one entry: the plaid.kimb.dev vhost on maitred's

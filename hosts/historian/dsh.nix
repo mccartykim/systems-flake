@@ -23,6 +23,29 @@
 #                   index page still loads — which reads like a cookie bug.
 #                   Verified: without it Host=dsh.kimb.dev gets 403, with it 401.
 #
+# == Pairing: /pair turns the Authelia identity into dsh's own cookie ==
+#
+# Authelia answers "who are you"; dsh still answers "is this browser paired with
+# this process", because its session cookie is signed with a secret in
+# ~/.dsh/.credentials.yaml that Authelia cannot mint. Without a cookie the root
+# page is a plain 401 that tells the reader to reopen the URL dsh printed — the
+# message that sent a phone to an SSH session just to copy a token.
+#
+# The dsh-pair plugin (./dsh-pair.mjs) closes that gap. It registers GET /pair,
+# which redirects to ctx.connection.authenticatedUrl() — the same token URL the
+# journal prints. Caddy's generated dsh vhost sends a 401 from "/" there, so the
+# browser that just passed Authelia pairs itself and lands back on the app.
+#
+# /pair trusts the Remote-User header only from the declared reverse-proxy peer
+# (below). This is not a statement about the browser's network: the phone can be
+# on LTE, and Authelia can be opened from any machine, because Caddy always
+# dials dsh from its own address. The check exists because historian keeps
+# `openToPersonalDevices = true`, so other overlay peers can reach 3099 and
+# could otherwise send Remote-User themselves. Direct overlay access still
+# demands the launch token, which keeps the break-glass path intact. When the
+# edge moves to historian and this listener binds loopback, the check can become
+# loopback-only or be deleted.
+#
 # The direct overlay URL (http://10.100.0.10:3099/, token URL in the journal
 # with --public-url removed) remains the break-glass path if Caddy or Authelia
 # is down; the bind address stays on the Nebula IP rather than loopback because
@@ -31,7 +54,8 @@
 # a3j.8.2 note: when the public edge flips to historian's own Caddy, that
 # generated vhost targets 127.0.0.1 (see reverse-proxy.nix), so the flip must
 # either bind dsh to loopback here or special-case the target — otherwise the
-# vhost 502s. Add the `dsh` entry to the historian bucket in the same change.
+# vhost 502s. Add the `dsh` entry to the historian bucket in the same change,
+# with `pairPath = "/pair"` so the pairing route survives the move.
 #
 # == Why the route is ollama.com and not the local ollama ==
 #
@@ -58,6 +82,13 @@
 }: let
   cfg = config.kimb.dsh;
   dshHome = "/home/kimb/.dsh";
+  registry = import ../nebula-registry.nix;
+
+  # The peers Caddy may dial from. maitred owns the public edge today; the
+  # loopback entries are for the a3j.8.2 flip, when the vhost targets
+  # 127.0.0.1 and this listener binds loopback. Listing them now means the
+  # flip does not also have to edit the pairing trust list.
+  pairProxies = [registry.nodes.maitred.ip "127.0.0.1" "::1"];
 in {
   options.kimb.dsh.enable = lib.mkEnableOption "the DeepSeek Harness Web UI as a host service";
 
@@ -139,6 +170,20 @@ in {
           baseURL: https://ollama.com/v1
           model: deepseek-v4.1-flash
           apiKeyEnv: OLLAMA_LAUNCH_DSH_API_KEY
+    '';
+
+    # The pairing route. The loader patch inserts one Host row; the row names
+    # the plugin by absolute path, which the Loader converts to a file URL
+    # anchored beside this patch. Keeping both files under /etc means the row
+    # arrives from the Nix store with the rest of the service config and the
+    # real profile under ~/.dsh is never edited.
+    environment.etc."dsh/pair/pair.mjs".source = ./dsh-pair.mjs;
+    environment.etc."dsh/pair/pair.cordis.yml".text = ''
+      - insert:
+          - id: kimb-dsh-pair
+            name: /etc/dsh/pair/pair.mjs
+            config:
+              trustedProxies: ${builtins.toJSON pairProxies}
     '';
 
     # Runs as a system unit rather than a user unit: a user unit would need
@@ -245,6 +290,7 @@ in {
           "${pkgs.dsh}/bin/dsh"
           "--profile web"
           "--patch /etc/dsh/ollama.cordis.yml"
+          "--patch /etc/dsh/pair/pair.cordis.yml"
           "--no-open"
           "--host 10.100.0.10"
           "--port 3099"

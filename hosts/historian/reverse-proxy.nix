@@ -54,6 +54,22 @@
       }
       reverse_proxy @websockets ${targetIP}:${toString service.port}
     '';
+
+    # A service with a pairing route: the root page's 401 becomes a redirect
+    # to that route, which mints the service's own browser session from the
+    # identity Authelia forwarded. Scoped to the entry pages so /api keeps
+    # answering its callers with 401, where a redirect would corrupt JSON.
+    pairConfig = lib.optionalString (service.pairPath != null) ''
+      @pairEntry path / /index.html
+      handle @pairEntry {
+        reverse_proxy ${targetIP}:${toString service.port} {
+          @unauthenticated status 401
+          handle_response @unauthenticated {
+            redir * ${service.pairPath} 303
+          }
+        }
+      }
+    '';
   in
     lib.nameValuePair domain {
       extraConfig = ''
@@ -65,6 +81,7 @@
         # X-Forwarded-Proto), so pin browsers to HTTPS instead. Non-browser
         # clients ignore it.
         header Strict-Transport-Security "max-age=31536000"
+        ${pairConfig}
         reverse_proxy ${targetIP}:${toString service.port}
       '';
     };

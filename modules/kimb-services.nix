@@ -63,6 +63,18 @@ with lib; let
         default = false;
         description = "Whether service needs WebSocket support";
       };
+
+      pairPath = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = ''
+          Path of a service route that pairs a browser from the proxy's
+          forwarded identity (for example "/pair"). When set, the generated
+          Caddy vhost sends a 401 from the root page to this path, so a
+          browser that already passed Authelia can obtain the service's own
+          session without a manual token URL.
+        '';
+      };
     };
   });
 in {
