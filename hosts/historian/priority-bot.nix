@@ -16,6 +16,12 @@
     environment = {
       # The local Ollama daemon serves both the decision model and the agent.
       OLLAMA_HOST = "http://localhost:11434";
+      # `nimble:latest` is the local 9B Q8 model with the `decision`
+      # capability; it replaced `clef-flash`, which the package still
+      # defaults to. Keep this in step with `ollama list`: when the name
+      # goes stale the gate fails closed and the board silently stops
+      # updating.
+      PRIORITY_GATE_MODEL = "nimble:latest";
       PRIORITY_MQTT_HOST = "192.168.69.167";
       PRIORITY_MQTT_TOPIC = "priority/board";
       PRIORITY_WAKE_CEILING_MIN = "15";
