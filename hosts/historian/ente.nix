@@ -152,6 +152,15 @@ in {
               # Session signing key. Rotating this logs every device out; it is
               # not involved in library encryption, so it can be re-keyed.
               jwt.secret._secret = "/run/agenix/ente-jwt-secret";
+
+              # Museum's own key material (`go run tools/gen-random-keys`).
+              # The defaults in local.yaml are PUBLIC example values, so they
+              # must be replaced, not inherited. Losing these makes some stored
+              # values unreadable: they belong in every restore, with the DB.
+              key = {
+                encryption._secret = "/run/agenix/ente-key-encryption";
+                hash._secret = "/run/agenix/ente-key-hash";
+              };
             };
           };
 

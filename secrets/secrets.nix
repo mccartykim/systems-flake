@@ -159,6 +159,12 @@ in
     # GARAGE_ADMIN_TOKEN. Garage reads cluster secrets from the environment, so
     # this is an EnvironmentFile rather than a `_secret` path in its config.
     "garage-env.age".publicKeys = [hostKeys.historian bootstrap];
+    # Museum's `key.encryption` / `key.hash`. The shipped local.yaml carries
+    # PUBLIC example values; leaving them would let anyone holding that file
+    # forge the values museum protects with them. Both must be part of every
+    # restore, alongside the database.
+    "ente-key-encryption.age".publicKeys = [hostKeys.historian bootstrap];
+    "ente-key-hash.age".publicKeys = [hostKeys.historian bootstrap];
 
     # ===== Z.AI API (claude-zai wrapper) =====
     # z.ai serves a Claude-compatible endpoint; consumed by the claude-zai
