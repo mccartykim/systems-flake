@@ -50,7 +50,11 @@
       # the socat forwarders + vhosts. ===
 
       borges = {
-        enable = true;
+        # Disabled 2026-12-21: the ebook library lived on a lost drive and
+        # /mnt/media-drive/borges/lib is gone. borges fails at start and takes
+        # historian activation down with exit code 4. Restore the data, then
+        # flip this back on.
+        enable = false;
         port = 7171;
         subdomain = "borges";
         host = "historian";
@@ -462,7 +466,11 @@
       # Authelia gate would break the e-reader clients (KOReader/CrossPoint
       # speak Basic + x-auth-user, not an interactive SSO flow).
       borges = {
-        enable = true;
+        # Disabled 2026-12-21: the ebook library lived on a lost drive and
+        # /mnt/media-drive/borges/lib is gone. borges fails at start and takes
+        # historian activation down with exit code 4. Restore the data, then
+        # flip this back on.
+        enable = false;
         port = 7171;
         subdomain = "borges";
         host = "historian";
