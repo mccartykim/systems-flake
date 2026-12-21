@@ -151,6 +151,15 @@ in
     "restic-password.age".publicKeys = workingMachines;
     "restic-b2-env.age".publicKeys = workingMachines;
 
+    # ===== ENTE PHOTOS (historian, containers.ente) =====
+    # JWT signing key for museum sessions. Rotating it logs every device out;
+    # it plays no part in library encryption (that key never leaves the client).
+    "ente-jwt-secret.age".publicKeys = [hostKeys.historian bootstrap];
+    # Garage cluster environment: GARAGE_RPC_SECRET (hex, 32 bytes) and
+    # GARAGE_ADMIN_TOKEN. Garage reads cluster secrets from the environment, so
+    # this is an EnvironmentFile rather than a `_secret` path in its config.
+    "garage-env.age".publicKeys = [hostKeys.historian bootstrap];
+
     # ===== Z.AI API (claude-zai wrapper) =====
     # z.ai serves a Claude-compatible endpoint; consumed by the claude-zai
     # wrapper in home/modules/ai-tools.nix. Owner is kimb (interactive user).

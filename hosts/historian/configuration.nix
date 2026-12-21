@@ -38,6 +38,12 @@
     # decisions.
     ./dsh.nix
 
+    # Ente Photos (museum + Postgres + Garage S3) in a private-network
+    # container; nginx inside it serves the five kimb.dev frontends, and one
+    # forwarded port (8899) is the only way in. See ente.nix for why it is
+    # public rather than Authelia-gated.
+    ./ente.nix
+
     # priority_bot — the task queue behind the desk display. The module and
     # the package both live in the priority_bot repo.
     ./priority-bot.nix
@@ -313,6 +319,10 @@
   nixpkgs.overlays = [inputs.copyparty.overlays.default];
 
   kimb = {
+    # Ente Photos (museum + Postgres + Garage). Public by design: Ente's own
+    # password + passkey is the only auth that works for its native clients.
+    ente.enable = true;
+
     # Restic backups
     restic.enable = true;
     # a3j.4: the seagate's irreplaceables now restic-covered from HERE (they
