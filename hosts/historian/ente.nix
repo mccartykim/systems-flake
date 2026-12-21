@@ -76,13 +76,14 @@ in {
       # The only port that leaves the container. forwardPorts adds the DNAT;
       # historian's firewall already trusts the nebula interface, so maitred's
       # forwarder reaches it without another hole.
-      forwardPorts = [
-        {
-          hostPort = 8899;
-          containerPort = 80;
-          protocol = "tcp";
-        }
-      ];
+      # Five host ports, one container port. The socat generator on maitred
+      # keys one forwarder per registry entry and cannot bind a port twice, so
+      # each public name gets its own host port here; nginx still routes by Host.
+      forwardPorts = map (p: {
+        hostPort = p;
+        containerPort = 80;
+        protocol = "tcp";
+      }) [8899 8900 8901 8902 8903];
 
       bindMounts = {
         "/var/lib/ente" = {

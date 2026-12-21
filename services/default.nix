@@ -486,6 +486,64 @@
         publicAccess = true;
         websockets = false;
       };
+      # ===== ENTE PHOTOS (container on historian, hosts/historian/ente.nix) =====
+      # Five names, one backend. Ente's module serves all of them from one nginx
+      # inside the container, routed by Host, so each entry needs its own host
+      # port only because the socat generator keys a forwarder per entry and two
+      # socat units cannot bind the same port. The container forwards 8899-8903
+      # to its port 80; maitred's Caddy targets the matching bridge port.
+      #
+      # auth = "none" is deliberate: Ente has no OIDC, its native clients call
+      # the API directly, and its library key comes from the account password.
+      # Authelia in front would break the apps and add nothing. The five hosts
+      # are public by design, protected by Ente's password + passkey.
+      # accounts.<domain> is the WebAuthn relying party; renaming it invalidates
+      # every passkey, so these names are permanent.
+      ente-api = {
+        enable = true;
+        port = 8899;
+        subdomain = "api";
+        host = "historian";
+        auth = "none";
+        publicAccess = true;
+        websockets = false;
+      };
+      ente-photos = {
+        enable = true;
+        port = 8900;
+        subdomain = "photos";
+        host = "historian";
+        auth = "none";
+        publicAccess = true;
+        websockets = false;
+      };
+      ente-accounts = {
+        enable = true;
+        port = 8901;
+        subdomain = "accounts";
+        host = "historian";
+        auth = "none";
+        publicAccess = true;
+        websockets = false;
+      };
+      ente-albums = {
+        enable = true;
+        port = 8902;
+        subdomain = "albums";
+        host = "historian";
+        auth = "none";
+        publicAccess = true;
+        websockets = false;
+      };
+      ente-cast = {
+        enable = true;
+        port = 8903;
+        subdomain = "cast";
+        host = "historian";
+        auth = "none";
+        publicAccess = true;
+        websockets = false;
+      };
     };
   };
 in {
