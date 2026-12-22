@@ -97,15 +97,6 @@ in {
       }) [8899 8900 8901 8902 8903];
 
       bindMounts = {
-        # NOT /var/lib/garage or /var/lib/ente: both units declare a
-        # StateDirectory, and systemd cannot set one up on a bind-mount target
-        # (it fails with EBUSY, "Device or resource busy"). Garage is mounted
-        # elsewhere and its config points there; museum keeps its own small
-        # state inside the container on the NVMe, since the library lives in S3.
-        "/data/garage" = {
-          hostPath = "${mediaDir}/garage";
-          isReadOnly = false;
-        };
         # Generated S3 credentials, written once by the bootstrap unit below
         # and read by museum at every start. Persisted so a reboot does not
         # mint a new key pair.
@@ -129,15 +120,6 @@ in {
         ...
       }: {
         system.stateVersion = "26.05";
-
-        # Garage's data dirs live under a bind mount, so nothing creates them
-        # for us: systemd refuses to bind-mount a missing path and garage dies
-        # with "Failed to set up mount namespacing". tmpfiles runs before any
-        # service, which is early enough.
-        systemd.tmpfiles.rules = [
-          "d /data/garage/meta 0700 garage garage -"
-          "d /data/garage/data 0700 garage garage -"
-        ];
 
         # Museum's own Postgres, over a unix socket. The module only demands a
         # password-file secret when the database is reached over TCP; a socket
@@ -226,8 +208,8 @@ in {
           package = pkgs.garage_2;
           environmentFile = "/run/agenix/garage-env";
           settings = {
-            metadata_dir = "/data/garage/meta";
-            data_dir = "/data/garage/data";
+            metadata_dir = "/var/lib/garage/meta";
+            data_dir = "/var/lib/garage/data";
             db_engine = "sqlite";
 
             rpc_bind_addr = "[::]:3901";
