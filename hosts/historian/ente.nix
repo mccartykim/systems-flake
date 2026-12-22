@@ -97,11 +97,12 @@ in {
       }) [8899 8900 8901 8902 8903];
 
       bindMounts = {
-        "/var/lib/ente" = {
-          hostPath = "${mediaDir}/state";
-          isReadOnly = false;
-        };
-        "/var/lib/garage" = {
+        # NOT /var/lib/garage or /var/lib/ente: both units declare a
+        # StateDirectory, and systemd cannot set one up on a bind-mount target
+        # (it fails with EBUSY, "Device or resource busy"). Garage is mounted
+        # elsewhere and its config points there; museum keeps its own small
+        # state inside the container on the NVMe, since the library lives in S3.
+        "/data/garage" = {
           hostPath = "${mediaDir}/garage";
           isReadOnly = false;
         };
@@ -216,8 +217,8 @@ in {
           package = pkgs.garage_2;
           environmentFile = "/run/agenix/garage-env";
           settings = {
-            metadata_dir = "/var/lib/garage/meta";
-            data_dir = "/var/lib/garage/data";
+            metadata_dir = "/data/garage/meta";
+            data_dir = "/data/garage/data";
             db_engine = "sqlite";
 
             rpc_bind_addr = "[::]:3901";
@@ -244,6 +245,9 @@ in {
           after = ["garage.service"];
           requires = ["garage.service"];
           before = ["ente.service"];
+          # The script calls garage by bare name; without this the unit's PATH
+          # has no garage binary and the bootstrap dies with "command not found".
+          path = [config.services.garage.package];
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
