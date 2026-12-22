@@ -60,6 +60,17 @@ in {
       "d ${mediaDir}/s3 0700 root root -"
     ];
 
+    # Declaring the secrets is what makes agenix decrypt them into /run/agenix
+    # at activation; the entries in secrets/secrets.nix only name recipients.
+    # Without these four definitions Garage dies on a missing EnvironmentFile
+    # and museum starts with no key material.
+    age.secrets = {
+      ente-jwt-secret.file = ../../secrets/ente-jwt-secret.age;
+      ente-key-encryption.file = ../../secrets/ente-key-encryption.age;
+      ente-key-hash.file = ../../secrets/ente-key-hash.age;
+      garage-env.file = ../../secrets/garage-env.age;
+    };
+
     # Restic rides this path (the seagate is historian's responsibility, a3j.4).
     # The Takeout tarballs stay under ${mediaDir}/incoming until a restore test
     # passes; that path is included too so a stray import is never only local.
