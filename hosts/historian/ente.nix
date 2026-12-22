@@ -130,6 +130,15 @@ in {
       }: {
         system.stateVersion = "26.05";
 
+        # Garage's data dirs live under a bind mount, so nothing creates them
+        # for us: systemd refuses to bind-mount a missing path and garage dies
+        # with "Failed to set up mount namespacing". tmpfiles runs before any
+        # service, which is early enough.
+        systemd.tmpfiles.rules = [
+          "d /data/garage/meta 0700 garage garage -"
+          "d /data/garage/data 0700 garage garage -"
+        ];
+
         # Museum's own Postgres, over a unix socket. The module only demands a
         # password-file secret when the database is reached over TCP; a socket
         # keeps the DB off the network and the secret out of the store.
@@ -251,6 +260,10 @@ in {
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
+            # The CLI needs GARAGE_RPC_SECRET to reach the node. Only
+            # garage.service gets the module's EnvironmentFile, so hand it to
+            # this unit too.
+            EnvironmentFile = "/run/agenix/garage-env";
           };
           script = ''
             set -eu
