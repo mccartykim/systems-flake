@@ -155,10 +155,10 @@ in
     # JWT signing key for museum sessions. Rotating it logs every device out;
     # it plays no part in library encryption (that key never leaves the client).
     "ente-jwt-secret.age".publicKeys = [hostKeys.historian bootstrap];
-    # Garage cluster environment: GARAGE_RPC_SECRET (hex, 32 bytes) and
-    # GARAGE_ADMIN_TOKEN. Garage reads cluster secrets from the environment, so
-    # this is an EnvironmentFile rather than a `_secret` path in its config.
-    "garage-env.age".publicKeys = [hostKeys.historian bootstrap];
+    # B2 application key for Ente's bucket (bucket-scoped: list/read/write),
+    # split so each half is its own `_secret` path in museum's config.
+    "ente-b2-key.age".publicKeys = [hostKeys.historian bootstrap];
+    "ente-b2-secret.age".publicKeys = [hostKeys.historian bootstrap];
     # Museum's `key.encryption` / `key.hash`. The shipped local.yaml carries
     # PUBLIC example values; leaving them would let anyone holding that file
     # forge the values museum protects with them. Both must be part of every
