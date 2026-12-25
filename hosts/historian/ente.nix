@@ -39,9 +39,9 @@
   # s3.us-west-004.backblazeb2.com). The key pair is a bucket-scoped
   # application key, never the account master key.
   b2 = {
-    bucket = "kim-ente";
-    region = "us-west-004";
-    endpoint = "s3.us-west-004.backblazeb2.com";
+    bucket = "kimb-ente";
+    region = "us-east-005";
+    endpoint = "s3.us-east-005.backblazeb2.com";
   };
 
   # The API front door carries uploads (photos and video), so no body limit.
