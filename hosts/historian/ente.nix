@@ -123,7 +123,11 @@ in {
                 # fail with a 500 while everything else looks healthy.
                 are_local_buckets = false;
 
-                b2-ente = {
+                # The key name is not decorative: museum maps these onto its
+                # storage classes (b2-eu-cen = primary hot, wasabi-... =
+                # secondary, scw-... = cold). An unknown name is ignored, and the
+                # S3 client is then built with no region.
+                b2-eu-cen = {
                   endpoint = b2.endpoint;
                   region = b2.region;
                   bucket = b2.bucket;
