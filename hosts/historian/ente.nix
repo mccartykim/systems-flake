@@ -55,28 +55,26 @@ in {
     # Declaring the secrets is what makes agenix decrypt them into /run/agenix
     # at activation; secrets/secrets.nix only names recipients. Museum's jwt and
     # key material must be part of every restore, and so must the B2 key pair.
+    # mode 0444: museum's preStart runs as the unprivileged `ente` user and
+    # opens these files directly, so root-only 0400 fails with EACCES. The
+    # files stay on the host in /run/agenix; readable by local users, not by
+    # anything on the network.
     age.secrets = {
-      ente-jwt-secret.file = ../../secrets/ente-jwt-secret.age;
-      ente-key-encryption.file = ../../secrets/ente-key-encryption.age;
-      ente-key-hash.file = ../../secrets/ente-key-hash.age;
-      ente-b2-key.file = ../../secrets/ente-b2-key.age;
-      ente-b2-secret.file = ../../secrets/ente-b2-secret.age;
+      ente-jwt-secret = { file = ../../secrets/ente-jwt-secret.age; mode = "0444"; };
+      ente-key-encryption = { file = ../../secrets/ente-key-encryption.age; mode = "0444"; };
+      ente-key-hash = { file = ../../secrets/ente-key-hash.age; mode = "0444"; };
+      ente-b2-key = { file = ../../secrets/ente-b2-key.age; mode = "0444"; };
+      ente-b2-secret = { file = ../../secrets/ente-b2-secret.age; mode = "0444"; };
     };
 
     containers.ente = {
       autoStart = true;
-      privateNetwork = true;
-      hostAddress = "192.168.130.1";
-      localAddress = "192.168.130.2";
-
-      # One host port per public name: maitred's socat generator keys one
-      # forwarder per registry entry and cannot bind a port twice. All five
-      # land on nginx :80, which routes by Host.
-      forwardPorts = map (p: {
-        hostPort = p;
-        containerPort = 80;
-        protocol = "tcp";
-      }) [8899 8900 8901 8902 8903];
+      # Host networking, the same shape as the knit-web container on this box:
+      # no private netns, no nspawn port proxy, no host NAT. The private-network
+      # variant handed the container a random /28 instead of the configured
+      # localAddress, so maitred's forwarders dialled a dead address. nginx now
+      # binds dedicated host ports and museum uses a private one.
+      privateNetwork = false;
 
       bindMounts = {
         # agenix decrypts on the host into /run/agenix; the container has its
@@ -117,6 +115,10 @@ in {
                 secret._secret = "/run/agenix/ente-b2-secret";
               };
 
+              # 8080 is taken on the host (and host networking means the
+              # container shares it); nginx proxies the api vhost here.
+              http.port = 18080;
+
               # Session signing key. Rotating it logs every device out.
               jwt.secret._secret = "/run/agenix/ente-jwt-secret";
 
@@ -135,26 +137,36 @@ in {
           };
         };
 
-        # The module generates its vhosts with forceSSL = mkDefault true, which
-        # would make nginx listen on :443 and request certificates inside a
-        # namespace with no public name. Plain HTTP on :80 is the contract: TLS
-        # terminates at maitred's Caddy, which preserves Host.
-        services.nginx.virtualHosts = {
-          ${domains.photos}.forceSSL = false;
-          ${domains.albums}.forceSSL = false;
-          ${domains.accounts}.forceSSL = false;
-          ${domains.cast}.forceSSL = false;
-        };
-
-        # The API front door. maitred forwards all five names here and nginx
-        # routes on the Host header it was given.
-        services.nginx.virtualHosts.${domains.api} = {
-          forceSSL = false;
-          extraConfig = apiExtraConfig;
-          locations."/" = {
-            proxyPass = "http://127.0.0.1:8080";
+        # The module generates its vhosts with forceSSL = mkDefault true and a
+        # single listener. Override both: TLS terminates at maitred's Caddy
+        # (which preserves Host), and maitred forwards each public name to its
+        # own port because the socat generator cannot bind one port twice. Every
+        # vhost therefore listens on all five ports and routes on Host.
+        services.nginx.virtualHosts =
+          lib.genAttrs
+          [domains.photos domains.albums domains.accounts domains.cast]
+          (name: {
+            forceSSL = false;
+            listen = map (p: {
+              addr = "0.0.0.0";
+              port = p;
+              ssl = false;
+            }) [8899 8900 8901 8902 8903];
+          })
+          // {
+            ${domains.api} = {
+              forceSSL = false;
+              listen = map (p: {
+                addr = "0.0.0.0";
+                port = p;
+                ssl = false;
+              }) [8899 8900 8901 8902 8903];
+              extraConfig = apiExtraConfig;
+              locations."/" = {
+                proxyPass = "http://127.0.0.1:18080";
+              };
+            };
           };
-        };
       };
     };
   };
