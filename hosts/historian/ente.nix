@@ -67,6 +67,15 @@ in {
       ente-b2-secret = { file = ../../secrets/ente-b2-secret.age; mode = "0444"; };
     };
 
+    # maitred is a router, not a personal device, so `openToPersonalDevices`
+    # does not cover its forwarders. Open exactly the five ports nginx binds,
+    # nothing else: knit-web (8088) and dsh (3099) needed the same treatment.
+    kimb.nebula.extraInboundRules = map (p: {
+      port = p;
+      proto = "tcp";
+      host = "any";
+    }) [8899 8900 8901 8902 8903];
+
     containers.ente = {
       autoStart = true;
       # Host networking, the same shape as the knit-web container on this box:
