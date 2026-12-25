@@ -116,12 +116,20 @@ in {
             settings = {
               # Direct B2: not a "local bucket", so museum uses virtual-hosted
               # addressing rather than path style.
-              s3.b2-ente = {
-                endpoint = b2.endpoint;
-                region = b2.region;
-                bucket = b2.bucket;
-                key._secret = "/run/agenix/ente-b2-key";
-                secret._secret = "/run/agenix/ente-b2-secret";
+              s3 = {
+                # Default is true, which is MinIO's path-style local-bucket mode.
+                # Against a real S3 provider museum must use virtual-hosted
+                # addressing; leaving this at the default makes /files/upload-url
+                # fail with a 500 while everything else looks healthy.
+                are_local_buckets = false;
+
+                b2-ente = {
+                  endpoint = b2.endpoint;
+                  region = b2.region;
+                  bucket = b2.bucket;
+                  key._secret = "/run/agenix/ente-b2-key";
+                  secret._secret = "/run/agenix/ente-b2-secret";
+                };
               };
 
               # 8080 is taken on the host (and host networking means the
